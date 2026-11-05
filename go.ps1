@@ -157,9 +157,13 @@ foreach ($g in $games) {
     }
     # overlay_codegen_hash.h is a BUILD OUTPUT (each game's build writes its own from its sources); a
     # stale copy in the framework once overwrote every game's correct one and broke the pre-compile.
+    # The Sony BIOS backend (generated\SCPH1001_full.c / _dispatch.c / .emitter.sha) lives only in the work
+    # folder of a game that needs it (Mizzurna Falls: android-bios.txt), generated from the user's own dump
+    # with tools\regen_bios.sh; excluded here so the mirror neither deletes it there nor spreads it to every
+    # game (2026-11-05: the merged engine links SCPH1001 only when these files exist).
     if (Test-Path $gameDir) {
         Say "PORT: already in $gameDir (updating its framework copy with any newer fixes)"
-        robocopy $framework (Join-Path $gameDir "psxrecomp") /MIR /XD (Join-Path $framework "recompiler\build") (Join-Path $framework ".git") /XF overlay_codegen_hash.h /NFL /NDL /NJH /NJS | Out-Null
+        robocopy $framework (Join-Path $gameDir "psxrecomp") /MIR /XD (Join-Path $framework "recompiler\build") (Join-Path $framework ".git") /XF overlay_codegen_hash.h SCPH1001_full.c SCPH1001_dispatch.c SCPH1001.emitter.sha /NFL /NDL /NJH /NJS | Out-Null
     } elseif (-not (Test-Path (Join-Path $recomps $g))) {
         Say "FAIL: no such game in $recomps"; $results += "$g : FAIL no such game in $recomps"; continue
     } else {
