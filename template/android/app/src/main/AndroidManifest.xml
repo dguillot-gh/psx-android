@@ -64,6 +64,12 @@
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>
         </activity>
+
+        <!-- Save sync: the Recomp Launcher (same signing key) lists and copies saves.
+             The provider checks the caller's signature itself. -->
+        <provider android:name="com.psxrecomp.android.SaveSyncProvider"
+            android:authorities="${applicationId}.savesync"
+            android:exported="true" />
     </application>
 
 </manifest>
