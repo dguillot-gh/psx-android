@@ -8,15 +8,18 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+# Constrained Language Mode safe (PCs with an app-control policy, 2026-11-04): no .NET method calls,
+# no script-block [regex]::Replace; only cmdlets and the -replace / -like operators.
 $template = (Resolve-Path (Join-Path $PSScriptRoot "..\template\android")).Path
-$dest = Join-Path ([IO.Path]::GetFullPath($OutDir)) "android"
-if ($dest.StartsWith($template, [StringComparison]::OrdinalIgnoreCase)) { throw "OutDir must not be inside the template" }
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$dest = Join-Path (Resolve-Path $OutDir).Path "android"
+if ("$dest\" -like "$template\*") { throw "OutDir must not be inside the template" }
 
 New-Item -ItemType Directory -Force $dest | Out-Null
 robocopy $template $dest /E /R:1 /W:1 /XD build .cxx .gradle /XF local.properties /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 
-$old = [regex]::Escape("com.psxrecomp.tomba")
+$old = 'com\.psxrecomp\.tomba'
 $textExt = ".gradle", ".xml", ".properties", ".java", ".kts", ".txt"
 Get-ChildItem $dest -Recurse -File |
     Where-Object { $textExt -contains $_.Extension -and $_.Name -ne "game.toml.in" } |
@@ -28,10 +31,13 @@ Get-ChildItem $dest -Recurse -File |
 $values = Join-Path $dest "app\src\main\res\values"
 function Set-StringRes([string]$file, [string]$name, [string]$value) {
     $c = Get-Content $file -Raw
-    $esc = [System.Security.SecurityElement]::Escape($value)
-    $pat = '(<string\s+name="' + [regex]::Escape($name) + '"[^>]*>)[^<]*(</string>)'
+    # XML-escape the value (& first), then double any $ so -replace takes it literally. $name is one of
+    # this script's own resource names (letters and _), so it needs no regex escaping.
+    $esc = $value -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;' -replace "'", '&apos;'
+    $lit = $esc -replace '\$', '$$$$'
+    $pat = '(<string\s+name="' + $name + '"[^>]*>)[^<]*(</string>)'
     if ($c -notmatch $pat) { throw "string '$name' not found in $file" }
-    $new = [regex]::Replace($c, $pat, { param($m) $m.Groups[1].Value + $esc + $m.Groups[2].Value })
+    $new = $c -replace $pat, ('${1}' + $lit + '${2}')
     Set-Content $file $new -NoNewline
 }
 $strings = Join-Path $values "strings.xml"

@@ -38,11 +38,12 @@ $r = Run @("-Action", "install", "-Package", $pkg, "-Apk", $apk, "-OutDir", $out
 $a = Adb $r
 $iInstall = -1; $iBackup = -1
 for ($i = 0; $i -lt $a.Count; $i++) {
-    if ($a[$i] -eq "ADB: install -r $apk") { $iInstall = $i }
+    # -d (allow an older build back over a newer one) since build versions are stamped (2026-11-04, 8872fbd)
+    if ($a[$i] -eq "ADB: install -r $apk" -or $a[$i] -eq "ADB: install -r -d $apk") { $iInstall = $i }
     if ($a[$i].Contains("cat files/card2.mcd")) { $iBackup = $i }
 }
 if ($r.Code -ne 0) { $fail += "install: exit $($r.Code)" }
-if ($iInstall -lt 0) { $fail += "install: missing 'ADB: install -r $apk'" }
+if ($iInstall -lt 0) { $fail += "install: missing 'ADB: install -r [-d] $apk'" }
 elseif ($iBackup -lt 0 -or $iBackup -gt $iInstall) { $fail += "install: saves must be backed up BEFORE install" }
 
 $r = Run @("-Action", "install", "-Package", $pkg, "-Apk", (Join-Path $env:TEMP "no-such.apk"), "-DryRun")

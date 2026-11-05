@@ -42,7 +42,13 @@ Set-Location $PSScriptRoot
 . (Join-Path $PSScriptRoot "tools\paths.ps1")
 if (-not $WorkDir) { $WorkDir = $DefaultWorkDir }          # <drive>\recomp-backups\android-recomp
 $recomps = Join-Path $DriveRoot "recomps"
-$framework = if ($Framework) { (Resolve-Path $Framework).Path } else { $FrameworkDir }   # paths.ps1: drive folder or the repo's submodule
+$frameworkArg = $Framework   # (PowerShell names ignore case: $framework below IS $Framework)
+$framework = if ($Framework) { (Resolve-Path $Framework -ErrorAction SilentlyContinue).Path } else { $FrameworkDir }   # paths.ps1: drive folder or the repo's submodule
+# A -Framework that does not resolve used to leave $framework empty: the engine copy step failed quietly and
+# the build went on with the work folder's OLD engine copy (2026-11-04). Stop instead.
+if (-not $framework -or -not (Test-Path (Join-Path $framework "runtime\runtime.cmake"))) {
+    Write-Host "FAIL: engine (framework) not found: '$frameworkArg' (no runtime\runtime.cmake there)"; exit 1
+}
 $apkStore = Join-Path $DriveRoot ("apks\" + (Get-Date -Format "yyyy-MM-dd"))
 $progress = Join-Path $PSScriptRoot "progress.log"
 
