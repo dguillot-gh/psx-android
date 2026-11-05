@@ -73,6 +73,18 @@ $wrapper = Join-Path $android "gradle\wrapper\gradle-wrapper.jar"
 # Push-Location is not needed: the job below starts in the android folder itself.
 $gradleArgs = @("-classpath", $wrapper, "org.gradle.wrapper.GradleWrapperMain", "--no-daemon", ":app:assembleDebug")
 if ($Play) { $gradleArgs += "-PpsxPlayBuild" }
+# Every build gets its own version (2026-11-04): before this every APK said versionCode 1 / "0.1.0", so
+# neither Android nor Recomp Launcher could tell builds apart. The code is the build time, (year-2020)MMddHHmm
+# (611041920 = 2026-11-04 19:20), so it always goes up; the name is the app's own versionName plus that time.
+# tools\version.init.gradle applies them, so no game's build.gradle needs editing.
+$stampTime = Get-Date
+$versionCode = ($stampTime.Year - 2020) * 100000000 + [int]$stampTime.ToString("MMddHHmm")
+$baseVersion = "0.1"
+$gradleFile = Get-Content (Join-Path $android "app\build.gradle") -Raw
+if ($gradleFile -match 'versionName\s+"([^"]+)"') { $baseVersion = $Matches[1] }
+$versionName = $baseVersion + " (" + $stampTime.ToString("yyyy-MM-dd HH:mm") + ")"
+$gradleArgs += @("-I", (Join-Path $PSScriptRoot "version.init.gradle"), "-PpsxVersionCode=$versionCode", "-PpsxVersionName=$versionName")
+Write-Host "Version: $versionName (code $versionCode)"
 # One signing key for every PC: Android only installs an update signed with the same key as the
 # installed app. setup.ps1 puts the home PC's debug key (the one the installed games were first
 # built with) on the drive; sign with it here, whichever PC builds. Without it Gradle uses this

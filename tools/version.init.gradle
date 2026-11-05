@@ -1,0 +1,18 @@
+// Stamps every Android app build with a version (tools\build.ps1 passes -I this file):
+//   -PpsxVersionCode=<int> -PpsxVersionName=<text>
+// Without the properties it changes nothing.
+allprojects {
+    plugins.withId('com.android.application') {
+        def code = project.findProperty('psxVersionCode')
+        def name = project.findProperty('psxVersionName')
+        if (code == null && name == null) return
+        project.androidComponents {
+            onVariants(selector().all(), { variant ->
+                variant.outputs.each { out ->
+                    if (code != null) out.versionCode.set(code.toString().toInteger())
+                    if (name != null) out.versionName.set(name.toString())
+                }
+            })
+        }
+    }
+}

@@ -85,7 +85,9 @@ switch ($Action) {
         if (-not $Apk -or -not (Test-Path $Apk)) { Write-Host "FAIL: apk not found"; exit 1 }
         if (-not $Package) { Write-Host "FAIL: -Package needed"; exit 1 }
         Backup
-        Invoke-Adb @("install", "-r", $Apk)
+        # -d: builds carry their build time as versionCode (build.ps1), so going back to an older APK is a
+        # "downgrade"; allowed for these debuggable builds, and the app data (saves) stays.
+        Invoke-Adb @("install", "-r", "-d", $Apk)
         if (-not $DryRun -and $LASTEXITCODE -ne 0) { Write-Host "FAIL: adb install failed"; exit 1 }
     }
     "push-disc" {
