@@ -67,6 +67,30 @@ if (Test-Path $tomlIn) {
     if ($n -ne $t) { Set-Content -Path $tomlIn -Value $n -NoNewline -Encoding utf8NoBOM }
 }
 
+# --- Save sync provider -------------------------------------------------------
+# The Recomp Launcher copies saves between phones through SaveSyncProvider (framework runtime\android).
+# A game's manifest is copied from the template once, when it is ported, so games ported before the
+# provider existed get its entry here. Only when this game's framework copy has the class.
+$manifestPath = Join-Path $android "app\src\main\AndroidManifest.xml"
+$providerJava = Join-Path $GameDir "psxrecomp\runtime\android\java\com\psxrecomp\android\SaveSyncProvider.java"
+if ((-not (Test-Path $providerJava)) -and (Test-Path $manifestPath)) {
+    # The other way round (a framework copy without the class): drop the entry, or the app would crash on start.
+    $m = Get-Content $manifestPath -Raw
+    $n = [regex]::Replace($m, '\s*<provider android:name="com\.psxrecomp\.android\.SaveSyncProvider"[^>]*/>', '')
+    if ($n -ne $m) { Set-Content -Path $manifestPath -Value $n -NoNewline -Encoding utf8NoBOM; Write-Host "Removed the save sync provider (not in this framework copy)" }
+} elseif (Test-Path $manifestPath) {
+    $m = Get-Content $manifestPath -Raw
+    $at = $m.LastIndexOf("</application>")
+    if ($m -notmatch 'SaveSyncProvider' -and $at -gt 0) {
+        $nl = if ($m.Contains("`r`n")) { "`r`n" } else { "`n" }   # keep the file's own line endings
+        $entry = '    <provider android:name="com.psxrecomp.android.SaveSyncProvider"' + $nl +
+                 '            android:authorities="${applicationId}.savesync"' + $nl +
+                 '            android:exported="true" />' + $nl + "    "
+        Set-Content -Path $manifestPath -Value $m.Insert($at, $entry) -NoNewline -Encoding utf8NoBOM
+        Write-Host "Added the save sync provider to $manifestPath"
+    }
+}
+
 # --- Gradle ------------------------------------------------------------------
 $wrapper = Join-Path $android "gradle\wrapper\gradle-wrapper.jar"
 # --no-daemon: no Gradle process stays running afterwards with files open on the USB drive.
