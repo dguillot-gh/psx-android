@@ -98,9 +98,9 @@ foreach ($card in $cards) {
 if ($Status) { exit 0 }
 Say "TASKS: all pass"
 if (-not (Test-Path (Join-Path $framework "runtime\runtime.cmake"))) { Say "FAIL: framework missing at $framework"; exit 1 }
-# A fresh clone (or another PC) has no recompiler yet: build it once (tools\build-recompiler.ps1).
-if (-not (Test-Path (Join-Path $framework "recompiler\build-mingw\psxrecomp-game.exe"))) {
-    Say "RECOMPILER: not built yet on this PC; building it (5-10 min, downloads a compiler the first time)"
+# The recompiler must exist AND match this engine's code generator (a fresh clone, another PC, or an
+# engine update): tools\build-recompiler.ps1 checks and rebuilds only when needed (5-10 min).
+if ($true) {
     pwsh -NoProfile -File tools\build-recompiler.ps1
     if ($LASTEXITCODE -ne 0) { Say "FAIL: could not build the recompiler (see above)"; exit 1 }
 }

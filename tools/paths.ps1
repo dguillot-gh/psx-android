@@ -47,10 +47,28 @@ function Find-Python {
     return $null
 }
 
+# This PC's copy of the build tools (2026-11-06): tools\build.ps1 copies the SDK, Java, Gradle's cache and
+# ccache to <build root>\tools, because starting a program from the USB drive costs ~0.75 s each time
+# (clang from the SSD: 7.5 ms). The build root is PSX_BUILD_ROOT or %LOCALAPPDATA%\psx-android\build-root.txt.
+# $null when there is none (another PC, or PSX_LOCAL_TOOLS=off): then everything runs from the drive.
+function Get-LocalTools {
+    if ($env:PSX_LOCAL_TOOLS -eq "off") { return $null }
+    $root = $env:PSX_BUILD_ROOT
+    $rootFile = Join-Path $env:LOCALAPPDATA "psx-android\build-root.txt"
+    if (-not $root -and (Test-Path $rootFile)) { $root = (Get-Content $rootFile -TotalCount 1).Trim() }
+    if (-not $root -or $root -eq "off") { return $null }
+    $t = Join-Path $root "tools"
+    if (Test-Path (Join-Path $t "android-sdk\.psx-copy.txt")) { return $t }
+    return $null
+}
+
 # The NDK's clang + sysroot that cross-compile overlay code for the phone (same NDK the app uses).
+# This PC's copy first (see Get-LocalTools), then the drive's.
 $NdkVersion = "28.2.13676358"
 function Find-Ndk {
-    foreach ($sdk in @($SdkHome, $env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA "Android\Sdk"))) {
+    $local = Get-LocalTools
+    $localSdk = if ($local) { Join-Path $local "android-sdk" } else { $null }
+    foreach ($sdk in @($localSdk, $SdkHome, $env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA "Android\Sdk"))) {
         if (-not $sdk) { continue }
         $tc = Join-Path $sdk "ndk\$NdkVersion\toolchains\llvm\prebuilt\windows-x86_64"
         if (Test-Path (Join-Path $tc "bin\clang.exe")) { return $tc }

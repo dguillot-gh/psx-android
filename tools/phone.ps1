@@ -149,7 +149,46 @@ switch ($Action) {
         & $Adb shell run-as $Package ls files/overlay_captures.json *> $null
         if ($LASTEXITCODE -ne 0) { Write-Host "$Package : no play captures on the phone yet"; exit 2 }
         Invoke-Adb @("exec-out", "run-as", $Package, "cat", "files/overlay_captures.json") $To
-        Write-Host "$Package : play captures saved to $To ($((Get-Item $To).Length) bytes)"
+        # Older captures live in files/overlay_captures.json.d (one file each); the main file can hold
+        # only the latest few. Madden 2002, 2026-11-05: main file 1 capture, history 64 more, and the
+        # build had never seen them (the game ran its overlays on the interpreter at 0.31x; 0.54x with them).
+        $hist = @(& $Adb shell run-as $Package ls files/overlay_captures.json.d 2>$null |
+            ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[0-9A-Fa-f]+\.json$' })
+        if ($hist.Count) {
+            $tmp = $To + ".history"
+            New-Item -ItemType Directory -Force $tmp | Out-Null
+            $files = @()
+            foreach ($h in $hist) {
+                $f = Join-Path $tmp $h
+                Invoke-Adb @("exec-out", "run-as", $Package, "cat", "files/overlay_captures.json.d/$h") $f | Out-Null
+                if ((Test-Path $f) -and (Get-Item $f).Length -gt 0) { $files += $f }
+            }
+            # Merged 40 files at a time (2026-11-06): all of them on one command line failed past ~100 files
+            # ("filename or extension is too long"), silently, and the copies were then deleted, so Madden
+            # 2002 (274 history files) lost two-thirds of its recordings. Each batch writes a new file that
+            # replaces $To only when captures.py succeeded; on any failure the copies stay in $tmp.
+            $py = Find-Python
+            $merged = 0
+            $failed = $false
+            for ($i = 0; $i -lt $files.Count; $i += 40) {
+                $last = $i + 39
+                if ($last -ge $files.Count) { $last = $files.Count - 1 }
+                $batch = @($files[$i..$last])
+                $next = $To + ".merging"
+                & $py (Join-Path $PSScriptRoot "captures.py") merge --out $next $To @batch | Out-Host
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path $next) -or (Get-Item $next).Length -eq 0) {
+                    Write-Host "FAIL: merging history files $($i + 1)-$($i + $batch.Count) of $($files.Count) failed (captures.py exit $LASTEXITCODE). $merged merged into $To; all copies kept in $tmp"
+                    Remove-Item $next -Force -ErrorAction SilentlyContinue
+                    $failed = $true
+                    break
+                }
+                Move-Item $next $To -Force
+                $merged += $batch.Count
+            }
+            if ($failed) { exit 1 }
+            Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Write-Host "$Package : play captures saved to $To ($((Get-Item $To).Length) bytes, $($hist.Count) history file(s) merged)"
     }
     "play-test" {
         # Opens the game, presses Play on its start menu, then for -Seconds: frame rate every 10 s

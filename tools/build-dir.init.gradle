@@ -1,0 +1,22 @@
+// Puts a game's build output on a fast local disk (tools\build.ps1 passes -I this file when the
+// PSX_BUILD_ROOT environment variable is set):
+//   -PpsxBuildRoot=<folder>      Gradle's build\ and CMake's .cxx\ for this game go here
+//   -PpsxThinltoCache=<folder>   the linker keeps ThinLTO results here, so a relink after a small change
+//                                reuses every unchanged piece (tools\thinlto-cache.cmake)
+// The sources stay where they are (the work folder on the drive); only the thousands of object files
+// move. Without the properties it changes nothing. Written 2026-11-06: D: here is a USB hard drive.
+allprojects {
+    def root = project.findProperty('psxBuildRoot')
+    if (root == null) return
+    layout.buildDirectory.set(new File(root.toString(), project.name == rootProject.name ? 'root' : project.name))
+    plugins.withId('com.android.application') {
+        project.android.externalNativeBuild.cmake.buildStagingDirectory = new File(root.toString(), 'cxx')
+        def cache = project.findProperty('psxThinltoCache')
+        def include = project.findProperty('psxProjectInclude')
+        if (cache != null && include != null) {
+            project.android.defaultConfig.externalNativeBuild.cmake.arguments(
+                "-DCMAKE_PROJECT_INCLUDE=" + include.toString().replace('\\', '/'),
+                "-DPSX_THINLTO_CACHE=" + cache.toString().replace('\\', '/'))
+        }
+    }
+}

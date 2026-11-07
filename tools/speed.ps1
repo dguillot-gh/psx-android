@@ -50,6 +50,24 @@ if ($Groups -le 0) {
 }
 
 $recompiler = Join-Path $GameDir "psxrecomp\recompiler\build-mingw\psxrecomp-game.exe"
+# compile_overlays starts clang AND the recompiler for every piece; from the USB drive each start costs
+# ~0.75 s. With this PC's tool copy (paths.ps1 Get-LocalTools; Find-Ndk above already uses its clang),
+# the recompiler is copied there too, once per recompiler version (keyed by the exe's hash), with its DLLs
+# and lib\ (compile_overlays finds lib\fmt\include two folders above the exe).
+$localTools = Get-LocalTools
+if ($localTools -and (Test-Path $recompiler)) {
+    $exeHash = (Get-FileHash $recompiler -Algorithm SHA256).Hash.Substring(0, 16)
+    $rcRoot = Join-Path $localTools "recompiler\$exeHash"
+    $rcExe = Join-Path $rcRoot "build-mingw\psxrecomp-game.exe"
+    if (-not (Test-Path (Join-Path $rcRoot "copied.txt"))) {
+        $srcRoot = Split-Path -Parent (Split-Path -Parent $recompiler)
+        robocopy (Split-Path -Parent $recompiler) (Join-Path $rcRoot "build-mingw") *.exe *.dll /R:2 /W:2 /NFL /NDL /NJH /NJS | Out-Null
+        if (Test-Path (Join-Path $srcRoot "lib")) { robocopy (Join-Path $srcRoot "lib") (Join-Path $rcRoot "lib") /E /MT:16 /R:2 /W:2 /NFL /NDL /NJH /NJS | Out-Null }
+        if (Test-Path $rcExe) { Set-Content -Path (Join-Path $rcRoot "copied.txt") -Value $recompiler -Encoding utf8NoBOM }
+    }
+    if (Test-Path (Join-Path $rcRoot "copied.txt")) { $recompiler = $rcExe }
+}
+Say "SPEED: compilers from $(Split-Path -Parent (Split-Path -Parent $ndk)) and $(Split-Path -Parent $recompiler)"
 $W = Join-Path $GameDir "build-android-overlays"
 New-Item -ItemType Directory -Force $W | Out-Null
 $disc = Join-Path $W "disc_captures.json"

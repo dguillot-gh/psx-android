@@ -1,0 +1,38 @@
+// Faster native builds (tools\build.ps1 passes -I this file; written 2026-11-06). Each part only acts
+// when its property is given:
+//   -PpsxCompilerLauncher=<ccache.exe;key=value;...>   CMake runs every C/C++ compile through ccache
+//   -PpsxSourceView=<folder>   a junction to the game folder inside the build folder: CMake reads the game
+//                              through it, so the sources sit beside the object files on the same drive in
+//                              every game and ccache can make every path relative (base_dir). The same engine
+//                              file then has the same compile command in every game and is compiled once.
+//   -PpsxCmakeChecks=<file>    an initial cache (cmake -C) with the results of the ~200 compiler/system
+//                              checks (SDL's "Have symbol ..." etc.) from an earlier build with the same
+//                              NDK, ABI and SDL: a new build folder's first configure skips them all
+//                              (each is a small test compile; together they were ~15 minutes on this PC).
+allprojects {
+    def launcher = project.findProperty('psxCompilerLauncher')
+    def view = project.findProperty('psxSourceView')
+    def checks = project.findProperty('psxCmakeChecks')
+    if (launcher == null && view == null && checks == null) return
+    plugins.withId('com.android.application') {
+        def cmakeArgs = project.android.defaultConfig.externalNativeBuild.cmake
+        if (launcher != null) {
+            cmakeArgs.arguments(
+                "-DCMAKE_C_COMPILER_LAUNCHER=" + launcher.toString().replace('\\', '/'),
+                "-DCMAKE_CXX_COMPILER_LAUNCHER=" + launcher.toString().replace('\\', '/'))
+        }
+        if (checks != null) {
+            cmakeArgs.arguments("-C" + checks.toString().replace('\\', '/'))
+        }
+        if (view != null) {
+            // finalizeDsl runs after the game's build.gradle set cmake.path ('../../CMakeLists.txt'),
+            // before the Android plugin reads it.
+            project.androidComponents.finalizeDsl { ext ->
+                def p = ext.externalNativeBuild.cmake.path
+                if (p != null && p.name == 'CMakeLists.txt') {
+                    ext.externalNativeBuild.cmake.path = new File(view.toString(), 'CMakeLists.txt')
+                }
+            }
+        }
+    }
+}

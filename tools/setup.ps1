@@ -96,6 +96,24 @@ if (-not $py) {
 }
 if ($py) { Write-Host "OK   Python: $py" } else { $fail += "Python 3" }
 
+# --- ccache (compiler cache, optional) ----------------------------------------------
+# tools\build.ps1 runs the compiler through it: the engine is compiled once per engine version and
+# reused by every game, and a wiped build folder rebuilds from the cache. The official release zip,
+# checked against its SHA-256 (pinned here), unpacked into tools-cache\ccache. Builds work without it.
+$ccacheVer = "4.14.2"
+$ccacheSha = "6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84"
+$ccacheExe = Join-Path $ToolsCache "ccache\ccache-$ccacheVer-windows-x86_64\ccache.exe"
+if (-not (Test-Path $ccacheExe)) {
+    $zip = Join-Path $ToolsCache "ccache.zip"
+    Write-Host "Downloading ccache $ccacheVer (about 2 MB)..."
+    try { Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v$ccacheVer/ccache-$ccacheVer-windows-x86_64.zip" -OutFile $zip -UseBasicParsing } catch { }
+    if ((Test-Path $zip) -and (Get-FileHash $zip -Algorithm SHA256).Hash -eq $ccacheSha.ToUpper()) {
+        Expand-Archive $zip (Join-Path $ToolsCache "ccache") -Force
+    } else { Write-Host "NOTE ccache: download failed or did not match its SHA-256; builds work without it (slower)" }
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
+}
+if (Test-Path $ccacheExe) { Write-Host "OK   ccache: $ccacheExe" }
+
 # --- Shared signing key ------------------------------------------------------------
 # Android installs an update only when it is signed with the same key as the installed app, so every
 # PC must sign with ONE key. Use this PC's debug key (%USERPROFILE%\.android\debug.keystore) as the
