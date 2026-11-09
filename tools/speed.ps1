@@ -126,7 +126,17 @@ $stamp = Join-Path $W "compiled.digest"
 Say "SPEED: $count piece(s) of game code to pre-compile (disc + play), codegen $hash"
 if ([int]$count -eq 0) { Say "SPEED: nothing found yet. Play the game a little on the phone, then run again."; exit 0 }
 $have = @(Get-ChildItem $cache -Directory -Filter "cg*_$($hash)_*" -ErrorAction SilentlyContinue)
-if ($have.Count -and (Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq "$digest $hash")) {
+# A [widescreen] block (cull sites) changes the pieces' identity, so it is part of the stamp (2026-11-09).
+# Games without one keep the old "<digest> <hash>" stamp and are not recompiled.
+$stampKey = "$digest $hash"
+$wsText = (Get-Content $tomlIn -Raw) -replace "`r", ""
+$wsAt = $wsText.IndexOf("`n[widescreen")
+if ($wsAt -ge 0) {
+    $wsFile = Join-Path $W "widescreen-section.txt"
+    Set-Content -Path $wsFile -Value $wsText.Substring($wsAt) -NoNewline -Encoding utf8NoBOM
+    $stampKey += " ws=" + (Get-FileHash $wsFile -Algorithm SHA256).Hash.Substring(0, 12)
+}
+if ($have.Count -and (Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $stampKey)) {
     Say "SPEED: already pre-compiled (no new code since the last run)"; exit 0
 }
 
@@ -202,7 +212,7 @@ if ($timedOut) {
     Say "SPEED: partly done, $so compiled pieces ready; rerun to finish the rest (it resumes)"
     exit 0
 }
-Set-Content $stamp "$digest $hash"
+Set-Content $stamp $stampKey
 Get-ChildItem $par -Directory -Filter "out_g*" | Remove-Item -Recurse -Force   # scratch, ~1-2 GB
 $note = if ($bad) { ", $bad failed (those parts stay on the interpreter; logs in $par)" } else { "" }
 Say "SPEED: done, $so compiled pieces ready ($ok ok$note)"
