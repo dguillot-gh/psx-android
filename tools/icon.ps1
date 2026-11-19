@@ -12,10 +12,22 @@ param([Parameter(Mandatory = $true)][string]$GameDir, [switch]$Force)
 $res = Join-Path $GameDir "android\app\src\main\res"
 $artOut = Join-Path $res "drawable-nodpi\ic_launcher_art.png"
 if (-not (Test-Path $res)) { Write-Host "FAIL: no Android app in $GameDir"; exit 1 }
-if ((Test-Path $artOut) -and -not $Force) { Write-Host "icon: already set"; exit 0 }
 
 $img = Join-Path $GameDir "launcher_assets\img"
 $box = Join-Path $img "boxart.png"
+# The start screen's background (2026-11-18, the user's choice): the same cover, full size, as
+# res\drawable-nodpi\launcher_cover.png (LauncherActivity shows it as a case on a blurred copy of itself).
+function Copy-Cover {
+    if (-not (Test-Path $box)) { return }
+    $coverOut = Join-Path $res "drawable-nodpi\launcher_cover.png"
+    if ((Test-Path $coverOut) -and (Get-FileHash $coverOut).Hash -eq (Get-FileHash $box).Hash) { return }
+    New-Item -ItemType Directory -Force (Split-Path $coverOut) | Out-Null
+    Copy-Item $box $coverOut -Force
+    Write-Host "icon: start screen cover set"
+}
+Copy-Cover
+if ((Test-Path $artOut) -and -not $Force) { Write-Host "icon: already set"; exit 0 }
+
 if (-not (Test-Path $box)) {
     $py = Find-Python
     $cue = Get-ChildItem (Join-Path $GameDir "disc") -Filter *.cue -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
@@ -36,6 +48,7 @@ if (-not (Test-Path $box)) {
         --out (Join-Path $img "boxart.tga") --png-out $box *> (Join-Path $img "fetch.log")
     Pop-Location
     if (-not (Test-Path $box)) { Write-Host "icon: no box art found online (see $img\fetch.log); keeping the default icon"; exit 2 }
+    Copy-Cover
 }
 
 $java = Find-Java
